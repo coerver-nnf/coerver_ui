@@ -51,7 +51,7 @@ export default function InquiriesPage() {
     const stats: Record<string, CampStats> = {};
 
     allInquiries
-      .filter(i => i.type === "camp" && i.program_id && i.program_name)
+      .filter(i => i.type === "camp" && i.program_id && i.program_name && i.status !== "spam")
       .forEach(inquiry => {
         const id = inquiry.program_id!;
         if (!stats[id]) {
@@ -74,7 +74,11 @@ export default function InquiriesPage() {
   // Filter inquiries based on status and camp filters
   const inquiries = useMemo(() => {
     return allInquiries.filter(inquiry => {
-      const matchesStatus = statusFilter === "all" || inquiry.status === statusFilter;
+      // "Svi" ne prikazuje spam - spam ima svoj tab (karantena)
+      const matchesStatus =
+        statusFilter === "all"
+          ? inquiry.status !== "spam"
+          : inquiry.status === statusFilter;
       const matchesCamp = campFilter === "all" || inquiry.program_id === campFilter;
       return matchesStatus && matchesCamp;
     });
@@ -182,10 +186,11 @@ export default function InquiriesPage() {
   }, [allInquiries, campFilter]);
 
   const counts = {
-    all: inquiriesForCounts.length,
+    all: inquiriesForCounts.filter((i) => i.status !== "spam").length,
     new: inquiriesForCounts.filter((i) => i.status === "new").length,
     in_progress: inquiriesForCounts.filter((i) => i.status === "in_progress").length,
     resolved: inquiriesForCounts.filter((i) => i.status === "resolved").length,
+    spam: inquiriesForCounts.filter((i) => i.status === "spam").length,
   };
 
   return (
@@ -295,6 +300,16 @@ export default function InquiriesPage() {
           }`}
         >
           Riješeni ({counts.resolved})
+        </button>
+        <button
+          onClick={() => setStatusFilter("spam")}
+          className={`px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
+            statusFilter === "spam"
+              ? "bg-red-600 text-white"
+              : "bg-white text-coerver-gray-700 border border-coerver-gray-300 hover:bg-coerver-gray-50"
+          }`}
+        >
+          Spam ({counts.spam})
         </button>
       </div>
 

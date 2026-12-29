@@ -71,6 +71,13 @@ src/
 ## GitHub
 - **Repo**: `coerver-nnf/coerver_ui`
 
+## Spam Protection (inquiries)
+- All public forms (InquiryForm, ContactSection, /kontakt) submit via POST `/api/inquiries` — no direct client-side inserts
+- Server route: honeypot (`website` field), timing check (`elapsedMs`, min 4s), rate limit (5/h per hashed IP), content heuristics (`src/lib/spam.ts`)
+- Suspected spam saved with status `spam` (quarantine, no email); honeypot hits dropped silently
+- Migration 015 drops the anon INSERT policy and adds `ip_hash` — requires `SUPABASE_SERVICE_ROLE_KEY` env var (Vercel + .env.local) set BEFORE running it
+- Admin panel has a "Spam" tab; spam is excluded from "Svi"
+
 ## Notes
 - ESLint disabled in build (next.config.mjs) - has unused variable warnings
 - Admin RLS uses simple policy (no recursion): users read own profile only

@@ -47,6 +47,35 @@ export const INQUIRY_TYPE_LABELS: Record<InquiryType, string> = {
   general: "Opći upit",
 };
 
+// Submit a public inquiry through the protected API route
+// (spam checks + rate limiting + email notification happen server-side).
+export interface SubmitInquiryInput {
+  type: InquiryType | "individual";
+  name: string;
+  email: string;
+  phone?: string | null;
+  message?: string | null;
+  program_id?: string | null;
+  programName?: string | null;
+  childAge?: string | number | null;
+  /** Honeypot field value — must stay empty for humans. */
+  website?: string;
+  /** Milliseconds between form start and submit. */
+  elapsedMs: number;
+}
+
+export async function submitInquiry(input: SubmitInquiryInput) {
+  const res = await fetch("/api/inquiries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(`Inquiry submission failed (${res.status})`);
+  }
+  return res.json();
+}
+
 // Get inquiries with program names
 export async function getInquiries(options?: {
   type?: InquiryType;

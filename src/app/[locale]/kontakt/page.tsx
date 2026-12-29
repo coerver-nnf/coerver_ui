@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
-import { createClient } from "@/lib/supabase/client";
+import { submitInquiry } from "@/lib/api/inquiries";
 
 const contactIcons = [
   "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
@@ -28,10 +28,15 @@ export default function ContactPage() {
     subject: "",
     message: "",
   });
+  const [honeypot, setHoneypot] = useState("");
+  const formStartTime = useRef<number | null>(null);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
+    if (formStartTime.current === null) {
+      formStartTime.current = Date.now();
+    }
     setFormData((prev) => ({
       ...prev,
       [e.target.name]: e.target.value,
@@ -44,20 +49,19 @@ export default function ContactPage() {
     setError(null);
 
     try {
-      const supabase = createClient();
-
-      const { error: submitError } = await supabase.from("inquiries").insert({
+      await submitInquiry({
         type: "general",
         name: formData.name,
         email: formData.email,
         phone: formData.phone || null,
         message: `[${formData.subject}] ${formData.message}`,
+        website: honeypot,
+        elapsedMs: formStartTime.current ? Date.now() - formStartTime.current : 0,
       });
-
-      if (submitError) throw submitError;
 
       setIsSubmitted(true);
       setFormData({ name: "", email: "", phone: "", subject: "", message: "" });
+      setHoneypot("");
     } catch {
       setError(t("form.error"));
     } finally {
@@ -195,6 +199,17 @@ export default function ContactPage() {
                   <p className="text-gray-500 mb-8">{t("form.subtitle")}</p>
 
                   <form onSubmit={handleSubmit} className="space-y-6">
+                    {/* Honeypot: hidden from humans, bots fill it and get silently dropped */}
+                    <input
+                      type="text"
+                      name="website"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+                    />
                     <div className="grid md:grid-cols-2 gap-6">
                       <div>
                         <label className="block text-sm font-semibold text-gray-700 mb-2">

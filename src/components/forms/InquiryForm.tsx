@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select } from "@/components/ui/Input";
-import { createClient } from "@/lib/supabase/client";
+import { submitInquiry } from "@/lib/api/inquiries";
 import { getAcademies, Academy } from "@/lib/api/academies";
 import { getCamps, Camp } from "@/lib/api/camps";
 import { getCourses, Course } from "@/lib/api/courses";
@@ -45,11 +45,14 @@ export function InquiryForm({
   const [selectedProgramId, setSelectedProgramId] = useState(programId || "");
   const [loadingPrograms, setLoadingPrograms] = useState(false);
   const formStartTracked = useRef(false);
+  const formStartTime = useRef<number | null>(null);
+  const [honeypot, setHoneypot] = useState("");
 
   // Track form start on first field focus
   const handleFormStart = () => {
     if (!formStartTracked.current) {
       formStartTracked.current = true;
+      formStartTime.current = Date.now();
       trackEvent.formStart(`${type}_inquiry`);
     }
   };
@@ -133,8 +136,6 @@ export function InquiryForm({
     setError(null);
 
     try {
-      const supabase = createClient();
-
       // Build message with club and position info
       let fullMessage = formData.message;
       if (type === "camp") {
@@ -175,36 +176,22 @@ export function InquiryForm({
         fullMessage = `${t("summary.program")}: ${programValue}\n\n${fullMessage}`;
       }
 
-      // Insert into Supabase (client-side with proper RLS permissions)
-      const { error: submitError } = await supabase.from("inquiries").insert({
+      // Submit through the protected API route (spam checks + email server-side)
+      await submitInquiry({
         type,
         name: formData.name,
         email: formData.email,
         phone: formData.phone || null,
         message: fullMessage,
         program_id: isUUID ? programValue : null,
+        programName: programName || programValue,
+        childAge: formData.childAge || null,
+        website: honeypot,
+        elapsedMs: formStartTime.current ? Date.now() - formStartTime.current : 0,
       });
-
-      if (submitError) throw submitError;
 
       // Track successful form submission
       trackEvent.formSubmit(`${type}_inquiry`);
-
-      // Send email notification via API (fire and forget)
-      // Use programName if provided, otherwise fall back to programValue (slug or UUID)
-      fetch("/api/inquiries/notify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type,
-          name: formData.name,
-          email: formData.email,
-          phone: formData.phone || null,
-          message: fullMessage,
-          program: programName || programValue,
-          childAge: formData.childAge || null,
-        }),
-      }).catch(console.error);
 
       setIsSubmitted(true);
       setFormData({
@@ -222,6 +209,7 @@ export function InquiryForm({
         note: "",
       });
       setPrivacyConsent(false);
+      setHoneypot("");
     } catch {
       setError(t("error"));
       trackEvent.formError(`${type}_inquiry`, "submission_failed");
@@ -270,6 +258,17 @@ export function InquiryForm({
       <h3 className="text-2xl font-bold text-coerver-dark mb-6">{title ?? t("title")}</h3>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Honeypot: hidden from humans, bots fill it and get silently dropped */}
+        <input
+          type="text"
+          name="website"
+          value={honeypot}
+          onChange={(e) => setHoneypot(e.target.value)}
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+        />
         <Input
           label={type === "camp" ? t("fields.childName.label") : t("fields.name.label")}
           name="name"
